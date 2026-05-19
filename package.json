@@ -1,0 +1,27 @@
+{
+  "name": "doppler-telegram-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot tracker for Doppler.lol - onchain token launch protocol",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts"
+  },
+  "keywords": ["doppler", "telegram", "bot", "crypto", "tracker", "base", "uniswap"],
+  "license": "MIT",
+  "dependencies": {
+    "telegraf": "^4.16.3",
+    "graphql-request": "^6.1.0",
+    "graphql": "^16.8.1",
+    "axios": "^1.7.2",
+    "node-cron": "^3.0.3",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5",
+    "@types/node": "^20.12.12",
+    "@types/node-cron": "^3.0.11",
+    "ts-node": "^10.9.2"
+  }
+}
