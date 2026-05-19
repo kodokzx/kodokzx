@@ -7,13 +7,21 @@ export const config = {
 
   // Doppler API
   // Docs: https://docs.doppler.lol/reference/api-usage
-  // Known endpoints to try (in order):
-  //   https://mainnet-indexer.doppler.lol/graphql
-  //   https://indexer.doppler.lol/graphql
-  //   https://testnet-indexer.doppler.lol/graphql (testnet only)
-  graphqlUrl: process.env.DOPPLER_GRAPHQL_URL || 'https://mainnet-indexer.doppler.lol/graphql',
-  restUrl: process.env.DOPPLER_REST_URL || 'https://mainnet-indexer.doppler.lol',
+  // The bot will auto-discover the correct URL if not set.
+  // Known endpoints:
+  //   https://indexer.doppler.lol/graphql (mainnet)
+  //   https://testnet-indexer.doppler.lol/graphql (testnet)
+  graphqlUrl: process.env.DOPPLER_GRAPHQL_URL || '',
+  restUrl: process.env.DOPPLER_REST_URL || '',
   chainId: parseInt(process.env.DOPPLER_CHAIN_ID || '8453'),
+
+  // Candidate URLs to try if DOPPLER_GRAPHQL_URL is not set
+  candidateUrls: [
+    'https://indexer.doppler.lol',
+    'https://mainnet-indexer.doppler.lol',
+    'https://api.doppler.lol',
+    'https://testnet-indexer.doppler.lol',
+  ],
 
   // Alerts
   alertChatId: process.env.ALERT_CHAT_ID || '',

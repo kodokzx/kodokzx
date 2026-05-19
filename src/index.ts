@@ -5,7 +5,7 @@ import { handlePools, handlePool } from './commands/pools';
 import { handleToken, handlePrice } from './commands/token';
 import { handleSwaps } from './commands/swaps';
 import { startAlerts } from './alerts';
-import { checkApiHealth } from './api/graphql';
+import { initializeClient, checkApiHealth } from './api/graphql';
 
 // Validate config
 if (!config.botToken) {
@@ -131,8 +131,8 @@ async function main() {
   console.log('');
 
   // Health check - verify API is reachable
-  console.log('🩺 Checking API connection...');
-  apiHealthy = await checkApiHealth();
+  console.log('🩺 Connecting to Doppler API...');
+  apiHealthy = await initializeClient();
 
   if (!apiHealthy) {
     console.log('');

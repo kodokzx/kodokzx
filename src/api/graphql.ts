@@ -1,13 +1,95 @@
 import { GraphQLClient, gql } from 'graphql-request';
 import { config } from '../config';
 
-// Create client with timeout
-const client = new GraphQLClient(config.graphqlUrl, {
-  timeout: 15000, // 15 second timeout
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+// Client will be initialized during startup (supports auto-discovery)
+let client: GraphQLClient;
+let resolvedBaseUrl: string = '';
+
+/**
+ * Initialize the GraphQL client.
+ * If no URL is configured, tries multiple candidate URLs.
+ */
+export async function initializeClient(): Promise<boolean> {
+  if (config.graphqlUrl) {
+    // User provided explicit URL
+    resolvedBaseUrl = config.graphqlUrl.replace('/graphql', '');
+    client = new GraphQLClient(config.graphqlUrl, {
+      timeout: 15000,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    console.log(`  🔗 Using configured URL: ${config.graphqlUrl}`);
+    return await testConnection();
+  }
+
+  // Auto-discover: try candidate URLs
+  console.log('  🔍 Auto-discovering Doppler API URL...');
+  for (const baseUrl of config.candidateUrls) {
+    const graphqlUrl = `${baseUrl}/graphql`;
+    console.log(`     Trying: ${graphqlUrl}...`);
+
+    const testClient = new GraphQLClient(graphqlUrl, {
+      timeout: 10000,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    try {
+      await testClient.request(gql`query { __typename }`);
+      // Success!
+      client = testClient;
+      resolvedBaseUrl = baseUrl;
+      config.graphqlUrl = graphqlUrl;
+      config.restUrl = baseUrl;
+      console.log(`     ✅ Found working URL: ${graphqlUrl}`);
+      return true;
+    } catch (error: any) {
+      // Check if it's a GraphQL error (means server is reachable)
+      if (error?.response?.errors) {
+        client = testClient;
+        resolvedBaseUrl = baseUrl;
+        config.graphqlUrl = graphqlUrl;
+        config.restUrl = baseUrl;
+        console.log(`     ✅ Found working URL: ${graphqlUrl} (with GraphQL errors, but reachable)`);
+        return true;
+      }
+      const msg = error?.message || '';
+      if (msg.includes('ENOTFOUND')) {
+        console.log(`     ❌ DNS not found`);
+      } else if (msg.includes('ECONNREFUSED')) {
+        console.log(`     ❌ Connection refused`);
+      } else if (msg.includes('ETIMEDOUT') || msg.includes('timeout')) {
+        console.log(`     ❌ Timeout`);
+      } else {
+        console.log(`     ❌ ${msg.substring(0, 80)}`);
+      }
+    }
+  }
+
+  console.error('  ❌ No working Doppler API URL found!');
+  // Fallback to first candidate
+  const fallback = `${config.candidateUrls[0]}/graphql`;
+  client = new GraphQLClient(fallback, {
+    timeout: 15000,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  resolvedBaseUrl = config.candidateUrls[0];
+  config.graphqlUrl = fallback;
+  config.restUrl = config.candidateUrls[0];
+  return false;
+}
+
+async function testConnection(): Promise<boolean> {
+  try {
+    await client.request(gql`query { __typename }`);
+    return true;
+  } catch (error: any) {
+    if (error?.response?.errors) return true;
+    return false;
+  }
+}
+
+export function getResolvedBaseUrl(): string {
+  return resolvedBaseUrl;
+}
 
 // ==================== QUERIES ====================
 
@@ -284,37 +366,9 @@ export async function getRecentSwapsAll(
 
 /**
  * Health check - verify the GraphQL API is reachable
- * Tries an introspection query to confirm connectivity
  */
 export async function checkApiHealth(): Promise<boolean> {
-  const HEALTH_QUERY = gql`
-    query HealthCheck {
-      __typename
-    }
-  `;
-
-  try {
-    await client.request(HEALTH_QUERY);
-    return true;
-  } catch (error: any) {
-    // If we get a GraphQL error (not network error), API is still reachable
-    if (error?.response?.errors) {
-      return true;
-    }
-    // Network-level error
-    const msg = error?.message || String(error);
-    if (msg.includes('ENOTFOUND')) {
-      console.error(`❌ DNS lookup failed for API URL. Domain does not exist.`);
-      console.error(`   Current URL: ${config.graphqlUrl}`);
-    } else if (msg.includes('ECONNREFUSED')) {
-      console.error(`❌ Connection refused to API URL.`);
-    } else if (msg.includes('ETIMEDOUT') || msg.includes('timeout')) {
-      console.error(`❌ Connection timed out to API URL.`);
-    } else {
-      console.error(`❌ API health check failed: ${msg}`);
-    }
-    return false;
-  }
+  return testConnection();
 }
 
 /**
@@ -322,9 +376,8 @@ export async function checkApiHealth(): Promise<boolean> {
  */
 function logApiError(context: string, error: any) {
   const msg = error?.message || String(error);
-  // Only log concise message, not full stack trace
+  // Network errors — suppress (will be reported via health check)
   if (msg.includes('ENOTFOUND') || msg.includes('ECONNREFUSED') || msg.includes('ETIMEDOUT')) {
-    // Network error — already known, don't spam
     return;
   }
   // GraphQL error — log it
