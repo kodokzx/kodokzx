@@ -1,7 +1,13 @@
 import { GraphQLClient, gql } from 'graphql-request';
 import { config } from '../config';
 
-const client = new GraphQLClient(config.graphqlUrl);
+// Create client with timeout
+const client = new GraphQLClient(config.graphqlUrl, {
+  timeout: 15000, // 15 second timeout
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
 
 // ==================== QUERIES ====================
 
@@ -140,7 +146,7 @@ const GET_RECENT_SWAPS_ALL = gql`
   }
 `;
 
-// ==================== API FUNCTIONS ====================
+// ==================== INTERFACES ====================
 
 export interface Pool {
   id: string;
@@ -194,6 +200,8 @@ export interface Swap {
   };
 }
 
+// ==================== API FUNCTIONS ====================
+
 export async function getPools(
   chainId: number = config.chainId,
   limit: number = 10,
@@ -206,8 +214,8 @@ export async function getPools(
       orderBy,
     });
     return data.pools || [];
-  } catch (error) {
-    console.error('Error fetching pools:', error);
+  } catch (error: any) {
+    logApiError('getPools', error);
     return [];
   }
 }
@@ -216,8 +224,8 @@ export async function getPool(address: string): Promise<Pool | null> {
   try {
     const data = await client.request<{ pool: Pool }>(GET_POOL, { address });
     return data.pool || null;
-  } catch (error) {
-    console.error('Error fetching pool:', error);
+  } catch (error: any) {
+    logApiError('getPool', error);
     return null;
   }
 }
@@ -226,8 +234,8 @@ export async function getToken(address: string): Promise<Token | null> {
   try {
     const data = await client.request<{ token: Token }>(GET_TOKEN, { address });
     return data.token || null;
-  } catch (error) {
-    console.error('Error fetching token:', error);
+  } catch (error: any) {
+    logApiError('getToken', error);
     return null;
   }
 }
@@ -236,8 +244,8 @@ export async function getSwaps(pool: string, limit: number = 10): Promise<Swap[]
   try {
     const data = await client.request<{ swaps: Swap[] }>(GET_SWAPS, { pool, limit });
     return data.swaps || [];
-  } catch (error) {
-    console.error('Error fetching swaps:', error);
+  } catch (error: any) {
+    logApiError('getSwaps', error);
     return [];
   }
 }
@@ -252,8 +260,8 @@ export async function getRecentTokens(
       limit,
     });
     return data.tokens || [];
-  } catch (error) {
-    console.error('Error fetching recent tokens:', error);
+  } catch (error: any) {
+    logApiError('getRecentTokens', error);
     return [];
   }
 }
@@ -268,19 +276,19 @@ export async function getRecentSwapsAll(
       limit,
     });
     return data.swaps || [];
-  } catch (error) {
-    console.error('Error fetching recent swaps:', error);
+  } catch (error: any) {
+    logApiError('getRecentSwapsAll', error);
     return [];
   }
 }
 
-
 /**
  * Health check - verify the GraphQL API is reachable
+ * Tries an introspection query to confirm connectivity
  */
 export async function checkApiHealth(): Promise<boolean> {
   const HEALTH_QUERY = gql`
-    query Health {
+    query HealthCheck {
       __typename
     }
   `;
@@ -293,7 +301,37 @@ export async function checkApiHealth(): Promise<boolean> {
     if (error?.response?.errors) {
       return true;
     }
-    console.error('API health check failed:', error?.message || error);
+    // Network-level error
+    const msg = error?.message || String(error);
+    if (msg.includes('ENOTFOUND')) {
+      console.error(`❌ DNS lookup failed for API URL. Domain does not exist.`);
+      console.error(`   Current URL: ${config.graphqlUrl}`);
+    } else if (msg.includes('ECONNREFUSED')) {
+      console.error(`❌ Connection refused to API URL.`);
+    } else if (msg.includes('ETIMEDOUT') || msg.includes('timeout')) {
+      console.error(`❌ Connection timed out to API URL.`);
+    } else {
+      console.error(`❌ API health check failed: ${msg}`);
+    }
     return false;
+  }
+}
+
+/**
+ * Helper to log API errors concisely (not full stack trace)
+ */
+function logApiError(context: string, error: any) {
+  const msg = error?.message || String(error);
+  // Only log concise message, not full stack trace
+  if (msg.includes('ENOTFOUND') || msg.includes('ECONNREFUSED') || msg.includes('ETIMEDOUT')) {
+    // Network error — already known, don't spam
+    return;
+  }
+  // GraphQL error — log it
+  if (error?.response?.errors) {
+    const gqlErrors = error.response.errors.map((e: any) => e.message).join(', ');
+    console.error(`[${context}] GraphQL error: ${gqlErrors}`);
+  } else {
+    console.error(`[${context}] Error: ${msg}`);
   }
 }

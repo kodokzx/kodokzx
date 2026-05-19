@@ -14,6 +14,7 @@ if (!config.botToken) {
 }
 
 const bot = new Telegraf(config.botToken);
+let apiHealthy = false;
 
 // ==================== COMMANDS ====================
 
@@ -30,6 +31,7 @@ bot.start((ctx) => {
     `🏊 /pools — Top pools by liquidity\n` +
     `📋 /pool &lt;address&gt; — Pool details\n` +
     `📊 /swaps &lt;pool_address&gt; — Recent swaps\n` +
+    `🩺 /status — API connection status\n` +
     `ℹ️ /help — Show this message\n\n` +
     `<b>Alerts (auto):</b>\n` +
     `🚀 New token launches\n` +
@@ -53,9 +55,44 @@ bot.help((ctx) => {
     `📋 /pool &lt;pool_address&gt;\n` +
     `   Pool details: liquidity, volume\n\n` +
     `📊 /swaps &lt;pool_address&gt;\n` +
-    `   Last 10 swaps in a pool\n`,
+    `   Last 10 swaps in a pool\n\n` +
+    `🩺 /status\n` +
+    `   Check API connection status\n`,
     { parse_mode: 'HTML' }
   );
+});
+
+// Status command - check API health
+bot.command('status', async (ctx) => {
+  await ctx.reply('🩺 Checking API connection...');
+  const healthy = await checkApiHealth();
+  apiHealthy = healthy;
+
+  const chainName = config.chainNames[config.chainId] || 'Unknown';
+  const alertStatus = config.alertChatId ? '✅ Enabled' : '❌ Disabled (no ALERT_CHAT_ID)';
+
+  const message = `
+🩺 <b>Bot Status</b>
+━━━━━━━━━━━━━━━━━━
+
+🌐 <b>API:</b> ${config.graphqlUrl}
+${healthy ? '✅ Connected' : '❌ Unreachable'}
+
+⛓ <b>Chain:</b> ${chainName} (${config.chainId})
+🔔 <b>Alerts:</b> ${alertStatus}
+
+<b>Alert Settings:</b>
+• New tokens: ${config.newTokenAlert ? '✅' : '❌'}
+• Big swap threshold: $${config.bigSwapThresholdUsd.toLocaleString()}
+• Volume spike: ${config.volumeSpikeMultiplier}x
+
+<b>Poll intervals:</b>
+• New tokens: ${config.pollNewTokensInterval}s
+• Swaps: ${config.pollSwapsInterval}s
+• Volume: ${config.pollVolumeInterval}s
+`.trim();
+
+  await ctx.reply(message, { parse_mode: 'HTML' });
 });
 
 // Register command handlers
@@ -83,34 +120,63 @@ function formatThreshold(): string {
 }
 
 async function main() {
-  console.log('🤖 Doppler Tracker Bot starting...');
-  console.log(`⛓ Chain: ${config.chainNames[config.chainId] || config.chainId}`);
-  console.log(`🌐 API: ${config.graphqlUrl}`);
+  console.log('');
+  console.log('═══════════════════════════════════════');
+  console.log('  🤖 Doppler Tracker Bot');
+  console.log('═══════════════════════════════════════');
+  console.log(`  ⛓ Chain: ${config.chainNames[config.chainId] || config.chainId}`);
+  console.log(`  🌐 API:  ${config.graphqlUrl}`);
+  console.log(`  🔔 Alerts: ${config.alertChatId ? 'Enabled' : 'Disabled (no ALERT_CHAT_ID)'}`);
+  console.log('═══════════════════════════════════════');
+  console.log('');
 
   // Health check - verify API is reachable
-  const healthy = await checkApiHealth();
-  if (!healthy) {
-    console.warn('⚠️  Doppler API is not reachable. Bot will start but queries may fail.');
-    console.warn('    Check DOPPLER_GRAPHQL_URL in your .env file.');
-    console.warn('    Try: https://mainnet-indexer.doppler.lol/graphql');
-    console.warn('    Or:  https://testnet-indexer.doppler.lol/graphql (testnet)');
+  console.log('🩺 Checking API connection...');
+  apiHealthy = await checkApiHealth();
+
+  if (!apiHealthy) {
+    console.log('');
+    console.warn('╔══════════════════════════════════════════════════════════╗');
+    console.warn('║  ⚠️  Doppler API is NOT reachable!                       ║');
+    console.warn('║                                                          ║');
+    console.warn('║  Bot will start but queries will fail until API is up.   ║');
+    console.warn('║                                                          ║');
+    console.warn('║  How to fix:                                             ║');
+    console.warn('║  1. Open https://app.doppler.lol in Chrome               ║');
+    console.warn('║  2. F12 → Network → filter "graphql"                     ║');
+    console.warn('║  3. Copy the request URL                                 ║');
+    console.warn('║  4. Set DOPPLER_GRAPHQL_URL in .env                      ║');
+    console.warn('║                                                          ║');
+    console.warn('║  Known URLs to try:                                      ║');
+    console.warn('║  • https://mainnet-indexer.doppler.lol/graphql           ║');
+    console.warn('║  • https://testnet-indexer.doppler.lol/graphql           ║');
+    console.warn('╚══════════════════════════════════════════════════════════╝');
+    console.log('');
   } else {
     console.log('✅ API connection verified!');
+    console.log('');
   }
 
-  // Start alert system
+  // Start alert system (even if API is down — it will retry)
   startAlerts(bot);
 
   // Launch bot
   await bot.launch();
-  console.log('✅ Bot is running!');
+  console.log('✅ Bot is running! Send /start in Telegram.');
+  console.log('   Press Ctrl+C to stop.');
 
   // Graceful shutdown
-  process.once('SIGINT', () => bot.stop('SIGINT'));
-  process.once('SIGTERM', () => bot.stop('SIGTERM'));
+  process.once('SIGINT', () => {
+    console.log('\n🛑 Shutting down...');
+    bot.stop('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    console.log('\n🛑 Shutting down...');
+    bot.stop('SIGTERM');
+  });
 }
 
 main().catch((err) => {
-  console.error('Fatal error:', err);
+  console.error('💀 Fatal error:', err);
   process.exit(1);
 });
