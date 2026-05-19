@@ -273,3 +273,27 @@ export async function getRecentSwapsAll(
     return [];
   }
 }
+
+
+/**
+ * Health check - verify the GraphQL API is reachable
+ */
+export async function checkApiHealth(): Promise<boolean> {
+  const HEALTH_QUERY = gql`
+    query Health {
+      __typename
+    }
+  `;
+
+  try {
+    await client.request(HEALTH_QUERY);
+    return true;
+  } catch (error: any) {
+    // If we get a GraphQL error (not network error), API is still reachable
+    if (error?.response?.errors) {
+      return true;
+    }
+    console.error('API health check failed:', error?.message || error);
+    return false;
+  }
+}

@@ -5,6 +5,7 @@ import { handlePools, handlePool } from './commands/pools';
 import { handleToken, handlePrice } from './commands/token';
 import { handleSwaps } from './commands/swaps';
 import { startAlerts } from './alerts';
+import { checkApiHealth } from './api/graphql';
 
 // Validate config
 if (!config.botToken) {
@@ -85,6 +86,17 @@ async function main() {
   console.log('🤖 Doppler Tracker Bot starting...');
   console.log(`⛓ Chain: ${config.chainNames[config.chainId] || config.chainId}`);
   console.log(`🌐 API: ${config.graphqlUrl}`);
+
+  // Health check - verify API is reachable
+  const healthy = await checkApiHealth();
+  if (!healthy) {
+    console.warn('⚠️  Doppler API is not reachable. Bot will start but queries may fail.');
+    console.warn('    Check DOPPLER_GRAPHQL_URL in your .env file.');
+    console.warn('    Try: https://mainnet-indexer.doppler.lol/graphql');
+    console.warn('    Or:  https://testnet-indexer.doppler.lol/graphql (testnet)');
+  } else {
+    console.log('✅ API connection verified!');
+  }
 
   // Start alert system
   startAlerts(bot);

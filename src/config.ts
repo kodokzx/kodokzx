@@ -6,8 +6,13 @@ export const config = {
   botToken: process.env.BOT_TOKEN || '',
 
   // Doppler API
-  graphqlUrl: process.env.DOPPLER_GRAPHQL_URL || 'https://indexer.doppler.lol/graphql',
-  restUrl: process.env.DOPPLER_REST_URL || 'https://indexer.doppler.lol',
+  // Docs: https://docs.doppler.lol/reference/api-usage
+  // Known endpoints to try (in order):
+  //   https://mainnet-indexer.doppler.lol/graphql
+  //   https://indexer.doppler.lol/graphql
+  //   https://testnet-indexer.doppler.lol/graphql (testnet only)
+  graphqlUrl: process.env.DOPPLER_GRAPHQL_URL || 'https://mainnet-indexer.doppler.lol/graphql',
+  restUrl: process.env.DOPPLER_REST_URL || 'https://mainnet-indexer.doppler.lol',
   chainId: parseInt(process.env.DOPPLER_CHAIN_ID || '8453'),
 
   // Alerts
